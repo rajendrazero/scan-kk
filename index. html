@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scan KK → Excel</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/4.1.1/tesseract.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --navy:#12233f;
+    --navy-2:#1c3a63;
+    --paper:#f6f3ea;
+    --line:#d8cdb0;
+    --accent:#a4742c;
+    --accent-2:#2f6b4f;
+    --ink:#1b1b18;
+    --red:#8c2f2f;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Georgia','Times New Roman',serif;
+    background:var(--paper);
+    color:var(--ink);
+    background-image:
+      radial-gradient(circle at 1px 1px, rgba(18,35,63,0.06) 1px, transparent 1px);
+    background-size:22px 22px;
+  }
+  header{
+    background:var(--navy);
+    color:#f2ead9;
+    padding:22px 24px 18px;
+    border-bottom:6px double var(--accent);
+  }
+  header .eyebrow{
+    font-family:'Courier New',monospace;
+    letter-spacing:.18em;
+    font-size:11px;
+    text-transform:uppercase;
+    color:#c8b98a;
+    margin-bottom:6px;
+  }
+  header h1{
+    margin:0;
+    font-size:26px;
+    font-weight:700;
+    letter-spacing:.01em;
+  }
+  header p{
+    margin:6px 0 0;
+    color:#cdd7e6;
+    font-size:14px;
+    max-width:640px;
+  }
+  main{
+    max-width:980px;
+    margin:0 auto;
+    padding:28px 20px 80px;
+  }
+  .card{
+    background:#fffdf7;
+    border:1px solid var(--line);
+    border-radius:2px;
+    box-shadow:0 2px 0 rgba(18,35,63,0.05);
+    padding:22px;
+    margin-bottom:22px;
+    position:relative;
+  }
+  .card::before{
+    content:attr(data-step);
+    position:absolute;
+    top:-12px;
+    left:18px;
+    background:var(--accent);
+    color:#fff;
+    font-family:'Courier New',monospace;
+    font-size:11px;
+    letter-spacing:.12em;
+    padding:3px 10px;
+    border-radius:2px;
+  }
+  .card h2{
+    margin:6px 0 14px;
+    font-size:17px;
+    color:var(--navy);
+    border-bottom:1px solid var(--line);
+    padding-bottom:8px;
+  }
+  .drop{
+    border:2px dashed var(--line);
+    border-radius:4px;
+    padding:26px;
+    text-align:center;
+    cursor:pointer;
+    transition:border-color .15s, background .15s;
+  }
+  .drop:hover, .drop.drag{
+    border-color:var(--accent);
+    background:#fbf6ea;
+  }
+  .drop input{display:none;}
+  .drop .hint{
+    font-family:'Courier New',monospace;
+    font-size:12px;
+    color:#7a7360;
+    margin-top:6px;
+  }
+  #previewImgWrap{
+    margin-top:16px;
+    text-align:center;
+    display:none;
+  }
+  #previewImgWrap img{
+    max-width:100%;
+    max-height:360px;
+    border:1px solid var(--line);
+    position:relative;
+  }
+  .scan-overlay{
+    position:relative;
+    display:inline-block;
+  }
+  .scan-line{
+    position:absolute;
+    left:0; right:0; top:0;
+    height:3px;
+    background:linear-gradient(90deg, transparent, var(--accent-2), transparent);
+    animation:scanmove 1.6s linear infinite;
+    display:none;
+  }
+  .scan-line.active{display:block;}
+  @keyframes scanmove{
+    0%{top:0;}
+    100%{top:100%;}
+  }
+  button{
+    font-family:'Courier New',monospace;
+    letter-spacing:.05em;
+    font-size:13px;
+    text-transform:uppercase;
+    background:var(--navy);
+    color:#f2ead9;
+    border:none;
+    padding:11px 20px;
+    border-radius:2px;
+    cursor:pointer;
+    transition:background .15s;
+  }
+  button:hover{background:var(--navy-2);}
+  button:disabled{background:#9aa4b2;cursor:not-allowed;}
+  button.secondary{
+    background:transparent;
+    color:var(--navy);
+    border:1px solid var(--navy);
+  }
+  button.secondary:hover{background:#eef1f5;}
+  button.danger{
+    background:transparent;
+    color:var(--red);
+    border:1px solid var(--red);
+    padding:4px 8px;
+    font-size:11px;
+  }
+  .btnrow{margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+  #progressWrap{
+    margin-top:14px;
+    display:none;
+  }
+  #progressBar{
+    height:8px;
+    background:#e6ddc4;
+    border-radius:4px;
+    overflow:hidden;
+  }
+  #progressFill{
+    height:100%;
+    width:0%;
+    background:var(--accent-2);
+    transition:width .2s;
+  }
+  #progressLabel{
+    font-family:'Courier New',monospace;
+    font-size:11px;
+    color:#7a7360;
+    margin-top:6px;
+  }
+  .grid2{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px 16px;
+  }
+  @media (max-width:640px){.grid2{grid-template-columns:1fr;}}
+  label{
+    display:block;
+    font-family:'Courier New',monospace;
+    font-size:11px;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    color:#6e6752;
+    margin-bottom:4px;
+  }
+  .field{margin-bottom:10px;}
+  .field input{
+    width:100%;
+    padding:9px 10px;
+    border:1px solid var(--line);
+    border-radius:2px;
+    font-family:Georgia, serif;
+    font-size:14px;
+    background:#fffef9;
+  }
+  .field input:focus{
+    outline:none;
+    border-color:var(--accent);
+  }
+  table{
+    width:100%;
+    border-collapse:collapse;
+    font-size:12.5px;
+    margin-top:6px;
+  }
+  th{
+    background:var(--navy);
+    color:#f2ead9;
+    font-family:'Courier New',monospace;
+    text-transform:uppercase;
+    font-size:10.5px;
+    letter-spacing:.03em;
+    padding:8px 6px;
+    text-align:left;
+    white-space:nowrap;
+  }
+  td{
+    border:1px solid var(--line);
+    padding:0;
+  }
+  td input{
+    width:100%;
+    min-width:90px;
+    border:none;
+    padding:6px;
+    font-family:Georgia, serif;
+    font-size:12.5px;
+    background:transparent;
+  }
+  td input:focus{
+    outline:2px solid var(--accent);
+    outline-offset:-2px;
+    background:#fbf6ea;
+  }
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);}
+  #memberSection, #headerSection{display:none;}
+  .note{
+    font-size:12.5px;
+    color:#6e6752;
+    margin-top:10px;
+    line-height:1.5;
+  }
+  .note strong{color:var(--red);}
+  .status{
+    font-family:'Courier New',monospace;
+    font-size:12px;
+    margin-top:10px;
+    padding:8px 10px;
+    border-radius:2px;
+    display:none;
+  }
+  .status.ok{background:#e7f2ea;color:var(--accent-2);display:block;}
+  .status.err{background:#f6e6e2;color:var(--red);display:block;}
+  .status.info{background:#eef1f5;color:var(--navy);display:block;}
+  footer{
+    text-align:center;
+    font-family:'Courier New',monospace;
+    font-size:11px;
+    color:#9a927a;
+    padding:20px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">Dokumen Kependudukan · Digitalisasi</div>
+  <h1>Scan KK → Excel</h1>
+  <p>Unggah foto atau hasil scan Kartu Keluarga, sistem akan membaca teksnya secara otomatis. Anda tetap bisa memeriksa dan mengoreksi data sebelum diunduh ke Excel.</p>
+</header>
+
+<main>
+
+  <div class="card" data-step="Langkah 1">
+    <h2>Ambil / Unggah Foto Kartu Keluarga</h2>
+    <div class="btnrow" style="margin-top:0;">
+      <button id="cameraBtn">📷 Foto Langsung dari Kamera</button>
+      <button class="secondary" id="uploadTriggerBtn">🗂 Pilih File dari Perangkat</button>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" style="display:none;">
+
+    <div id="cameraWrap" style="display:none;margin-top:16px;text-align:center;">
+      <video id="cameraVideo" autoplay playsinline style="max-width:100%;max-height:360px;border:1px solid var(--line);background:#000;"></video>
+      <div class="btnrow" style="justify-content:center;">
+        <button id="captureBtn">⏺ Ambil Gambar</button>
+        <button class="secondary" id="cancelCameraBtn">Batal</button>
+      </div>
+      <div class="hint" style="font-family:'Courier New',monospace;font-size:12px;color:#7a7360;margin-top:8px;">Posisikan KK rata di dalam bingkai, pastikan cahaya cukup</div>
+    </div>
+    <canvas id="captureCanvas" style="display:none;"></canvas>
+
+    <div id="previewImgWrap">
+      <div class="scan-overlay">
+        <img id="previewImg" alt="Preview KK">
+        <div class="scan-line" id="scanLine"></div>
+      </div>
+    </div>
+    <div class="btnrow">
+      <button id="scanBtn" disabled>Mulai Scan</button>
+      <button class="secondary" id="resetBtn">Ganti Foto</button>
+    </div>
+    <div id="progressWrap">
+      <div id="progressBar"><div id="progressFill"></div></div>
+      <div id="progressLabel">Menyiapkan...</div>
+    </div>
+    <div class="status" id="statusBox"></div>
+  </div>
+
+  <div class="card" id="headerSection" data-step="Langkah 2">
+    <h2>Data Kepala Keluarga &amp; Alamat</h2>
+    <p class="note">Hasil bacaan otomatis. Silakan periksa dan perbaiki jika ada yang kurang tepat.</p>
+    <div class="grid2" id="headerFields"></div>
+  </div>
+
+  <div class="card" id="memberSection" data-step="Langkah 3">
+    <h2>Data Anggota Keluarga</h2>
+    <p class="note">Klik sel mana pun untuk mengedit. Gunakan tombol di bawah untuk menambah/menghapus baris jika hasil scan kurang lengkap. <strong>Selalu periksa NIK dan nama sebelum mengunduh.</strong></p>
+    <div class="tablewrap">
+      <table id="memberTable">
+        <thead>
+          <tr>
+            <th>No</th><th>Nama Lengkap</th><th>NIK</th><th>Jenis Kelamin</th>
+            <th>Tempat Lahir</th><th>Tgl Lahir</th><th>Agama</th><th>Pendidikan</th>
+            <th>Pekerjaan</th><th>Status Kawin</th><th>Status Hub. Keluarga</th>
+            <th>Kewarganegaraan</th><th>Nama Ayah</th><th>Nama Ibu</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="memberBody"></tbody>
+      </table>
+    </div>
+    <div class="btnrow">
+      <button class="secondary" id="addRowBtn">+ Tambah Baris</button>
+      <button id="downloadBtn">⬇ Unduh Excel</button>
+    </div>
+  </div>
+
+</main>
+
+<footer>Data diproses langsung di browser Anda — tidak dikirim ke server manapun.</footer>
+
+<script>
+const fileInput = document.getElementById('fileInput');
+const uploadTriggerBtn = document.getElementById('uploadTriggerBtn');
+const cameraBtn = document.getElementById('cameraBtn');
+const cameraWrap = document.getElementById('cameraWrap');
+const cameraVideo = document.getElementById('cameraVideo');
+const captureBtn = document.getElementById('captureBtn');
+const cancelCameraBtn = document.getElementById('cancelCameraBtn');
+const captureCanvas = document.getElementById('captureCanvas');
+const previewImgWrap = document.getElementById('previewImgWrap');
+const previewImg = document.getElementById('previewImg');
+const scanBtn = document.getElementById('scanBtn');
+const resetBtn = document.getElementById('resetBtn');
+const scanLine = document.getElementById('scanLine');
+const progressWrap = document.getElementById('progressWrap');
+const progressFill = document.getElementById('progressFill');
+const progressLabel = document.getElementById('progressLabel');
+const statusBox = document.getElementById('statusBox');
+const headerSection = document.getElementById('headerSection');
+const memberSection = document.getElementById('memberSection');
+const headerFields = document.getElementById('headerFields');
+const memberBody = document.getElementById('memberBody');
+
+let currentFile = null;
+
+uploadTriggerBtn.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+let cameraStream = null;
+
+cameraBtn.addEventListener('click', async () => {
+  try{
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    });
+    cameraVideo.srcObject = cameraStream;
+    cameraWrap.style.display = 'block';
+    previewImgWrap.style.display = 'none';
+    statusBox.className = 'status';
+  }catch(err){
+    console.error(err);
+    statusBox.className = 'status err';
+    statusBox.textContent = 'Tidak bisa mengakses kamera. Pastikan izin kamera diizinkan di browser, atau gunakan opsi "Pilih File dari Perangkat". (' + err.message + ')';
+  }
+});
+
+function stopCamera(){
+  if (cameraStream){
+    cameraStream.getTracks().forEach(t => t.stop());
+    cameraStream = null;
+  }
+  cameraWrap.style.display = 'none';
+}
+
+cancelCameraBtn.addEventListener('click', stopCamera);
+
+captureBtn.addEventListener('click', () => {
+  const w = cameraVideo.videoWidth;
+  const h = cameraVideo.videoHeight;
+  captureCanvas.width = w;
+  captureCanvas.height = h;
+  const ctx = captureCanvas.getContext('2d');
+  ctx.drawImage(cameraVideo, 0, 0, w, h);
+  captureCanvas.toBlob(blob => {
+    const file = new File([blob], 'foto-kk.jpg', { type: 'image/jpeg' });
+    handleFile(file);
+    stopCamera();
+  }, 'image/jpeg', 0.95);
+});
+
+function handleFile(file){
+  currentFile = file;
+  const url = URL.createObjectURL(file);
+  previewImg.src = url;
+  previewImgWrap.style.display = 'block';
+  scanBtn.disabled = false;
+  statusBox.className = 'status';
+  headerSection.style.display = 'none';
+  memberSection.style.display = 'none';
+}
+
+resetBtn.addEventListener('click', () => {
+  currentFile = null;
+  fileInput.value = '';
+  stopCamera();
+  previewImgWrap.style.display = 'none';
+  scanBtn.disabled = true;
+  headerSection.style.display = 'none';
+  memberSection.style.display = 'none';
+  statusBox.className = 'status';
+});
+
+const HEADER_LABELS = [
+  {key:'no_kk', label:'Nomor KK'},
+  {key:'nama_kepala', label:'Nama Kepala Keluarga'},
+  {key:'alamat', label:'Alamat'},
+  {key:'rt_rw', label:'RT/RW'},
+  {key:'desa', label:'Desa/Kelurahan'},
+  {key:'kecamatan', label:'Kecamatan'},
+  {key:'kabupaten', label:'Kabupaten/Kota'},
+  {key:'kode_pos', label:'Kode Pos'},
+  {key:'provinsi', label:'Provinsi'},
+];
+
+const MEMBER_COLS = ['nama','nik','kelamin','tempat_lahir','tgl_lahir','agama','pendidikan','pekerjaan','status_kawin','status_hub','kewarganegaraan','nama_ayah','nama_ibu'];
+
+scanBtn.addEventListener('click', async () => {
+  if (!currentFile) return;
+  scanBtn.disabled = true;
+  resetBtn.disabled = true;
+  progressWrap.style.display = 'block';
+  scanLine.classList.add('active');
+  statusBox.className = 'status';
+
+  try{
+    const result = await Tesseract.recognize(currentFile, 'ind+eng', {
+      logger: m => {
+        if (m.status && typeof m.progress === 'number'){
+          const pct = Math.round(m.progress * 100);
+          progressFill.style.width = pct + '%';
+          progressLabel.textContent = m.status + ' — ' + pct + '%';
+        }
+      }
+    });
+    const text = result.data.text || '';
+    parseAndFill(text);
+    statusBox.className = 'status ok';
+    statusBox.textContent = '✓ Scan selesai. Silakan periksa data di bawah sebelum mengunduh.';
+    headerSection.style.display = 'block';
+    memberSection.style.display = 'block';
+  }catch(err){
+    console.error(err);
+    statusBox.className = 'status err';
+    statusBox.textContent = 'Gagal membaca gambar. Coba gunakan foto yang lebih terang/jelas. (' + err.message + ')';
+  }finally{
+    scanLine.classList.remove('active');
+    progressWrap.style.display = 'none';
+    scanBtn.disabled = false;
+    resetBtn.disabled = false;
+  }
+});
+
+function cleanVal(s){
+  return (s||'').replace(/[:\-]+$/,'').replace(/\s+/g,' ').trim();
+}
+
+function parseAndFill(rawText){
+  const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean);
+  const fullText = lines.join('\n');
+
+  const header = {};
+  const patterns = {
+    no_kk: /no\.?\s*kk\s*[:\-]?\s*([0-9]{6,20})/i,
+    nama_kepala: /kepala\s*keluarga\s*[:\-]?\s*([A-Za-z .'`]{2,60})/i,
+    alamat: /alamat\s*[:\-]?\s*(.{2,80})/i,
+    rt_rw: /rt\s*\/?\s*rw\s*[:\-]?\s*([0-9]{1,3}\s*\/\s*[0-9]{1,3})/i,
+    desa: /(?:desa|kelurahan)(?:\s*\/\s*(?:desa|kelurahan))?\s*[:\-]?\s*([A-Za-z .'`]{2,60})/i,
+    kecamatan: /kecamatan\s*[:\-]?\s*([A-Za-z .'`]{2,60})/i,
+    kabupaten: /kabupaten\s*\/?\s*kota\s*[:\-]?\s*([A-Za-z .'`]{2,60})/i,
+    kode_pos: /kode\s*pos\s*[:\-]?\s*([0-9]{4,6})/i,
+    provinsi: /provinsi\s*[:\-]?\s*([A-Za-z .'`]{2,60})/i,
+  };
+  for (const key in patterns){
+    const m = fullText.match(patterns[key]);
+    if (m) header[key] = cleanVal(m[1]);
+  }
+
+  // Ambil nomor 16 digit sebagai kandidat NIK anggota keluarga
+  const nikMatches = [...fullText.matchAll(/\b([0-9]{15,16})\b/g)].map(m => m[1]);
+  // Nomor KK biasanya 16 digit juga dan muncul di awal — kecualikan yang sama dengan no_kk
+  const memberNiks = nikMatches.filter(n => n !== header.no_kk);
+
+  // Untuk tiap NIK, ambil baris tempat ia ditemukan sebagai baris data anggota,
+  // lalu coba tebak nama dari baris sebelumnya jika baris NIK tidak memuat huruf.
+  const members = [];
+  memberNiks.forEach((nik, idx) => {
+    const lineIdx = lines.findIndex(l => l.includes(nik));
+    let contextLine = lineIdx >= 0 ? lines[lineIdx] : '';
+    let nameGuess = '';
+    if (lineIdx > 0){
+      const prev = lines[lineIdx - 1];
+      if (/[A-Za-z]{2,}/.test(prev) && !/[0-9]{6,}/.test(prev)){
+        nameGuess = cleanVal(prev.replace(/^\d+\.?\s*/, ''));
+      }
+    }
+    const kelaminGuess = /laki/i.test(contextLine) ? 'LAKI-LAKI' : (/perempuan/i.test(contextLine) ? 'PEREMPUAN' : '');
+    members.push({
+      nama: nameGuess,
+      nik: nik,
+      kelamin: kelaminGuess,
+      tempat_lahir: '',
+      tgl_lahir: '',
+      agama: '',
+      pendidikan: '',
+      pekerjaan: '',
+      status_kawin: '',
+      status_hub: idx === 0 ? 'KEPALA KELUARGA' : '',
+      kewarganegaraan: 'WNI',
+      nama_ayah: '',
+      nama_ibu: '',
+    });
+  });
+
+  if (members.length === 0){
+    members.push(emptyMember());
+  }
+
+  renderHeaderFields(header);
+  renderMemberTable(members);
+}
+
+function emptyMember(){
+  const m = {};
+  MEMBER_COLS.forEach(c => m[c] = '');
+  return m;
+}
+
+function renderHeaderFields(header){
+  headerFields.innerHTML = '';
+  HEADER_LABELS.forEach(({key,label}) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'field';
+    wrap.innerHTML = `<label>${label}</label><input type="text" data-key="${key}" value="${(header[key]||'').replace(/"/g,'&quot;')}">`;
+    headerFields.appendChild(wrap);
+  });
+}
+
+function renderMemberTable(members){
+  memberBody.innerHTML = '';
+  members.forEach(m => addMemberRow(m));
+}
+
+function addMemberRow(data){
+  data = data || emptyMember();
+  const tr = document.createElement('tr');
+  const noTd = document.createElement('td');
+  noTd.innerHTML = `<input type="text" value="" readonly style="text-align:center;background:#f2ede0;">`;
+  tr.appendChild(noTd);
+
+  MEMBER_COLS.forEach(col => {
+    const td = document.createElement('td');
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.dataset.col = col;
+    input.value = data[col] || '';
+    td.appendChild(input);
+    tr.appendChild(td);
+  });
+
+  const delTd = document.createElement('td');
+  const delBtn = document.createElement('button');
+  delBtn.className = 'danger';
+  delBtn.textContent = 'Hapus';
+  delBtn.onclick = () => { tr.remove(); renumberRows(); };
+  delTd.appendChild(delBtn);
+  tr.appendChild(delTd);
+
+  memberBody.appendChild(tr);
+  renumberRows();
+}
+
+function renumberRows(){
+  [...memberBody.children].forEach((tr, i) => {
+    tr.children[0].querySelector('input').value = i + 1;
+  });
+}
+
+document.getElementById('addRowBtn').addEventListener('click', () => addMemberRow());
+
+document.getElementById('downloadBtn').addEventListener('click', () => {
+  const header = {};
+  headerFields.querySelectorAll('input').forEach(inp => header[inp.dataset.key] = inp.value);
+
+  const headerRows = HEADER_LABELS.map(({key,label}) => ({ 'Keterangan': label, 'Isi': header[key] || '' }));
+
+  const memberRows = [];
+  [...memberBody.children].forEach(tr => {
+    const row = {};
+    row['No'] = tr.children[0].querySelector('input').value;
+    const inputs = tr.querySelectorAll('td input[data-col]');
+    const labelMap = {
+      nama:'Nama Lengkap', nik:'NIK', kelamin:'Jenis Kelamin', tempat_lahir:'Tempat Lahir',
+      tgl_lahir:'Tanggal Lahir', agama:'Agama', pendidikan:'Pendidikan', pekerjaan:'Pekerjaan',
+      status_kawin:'Status Perkawinan', status_hub:'Status Hubungan Keluarga',
+      kewarganegaraan:'Kewarganegaraan', nama_ayah:'Nama Ayah', nama_ibu:'Nama Ibu'
+    };
+    inputs.forEach(inp => { row[labelMap[inp.dataset.col]] = inp.value; });
+    memberRows.push(row);
+  });
+
+  const wb = XLSX.utils.book_new();
+  const wsHeader = XLSX.utils.json_to_sheet(headerRows);
+  const wsMembers = XLSX.utils.json_to_sheet(memberRows);
+  XLSX.utils.book_append_sheet(wb, wsHeader, 'Data Keluarga');
+  XLSX.utils.book_append_sheet(wb, wsMembers, 'Anggota Keluarga');
+
+  const fname = 'data-kk-' + new Date().toISOString().slice(0,10) + '.xlsx';
+  XLSX.writeFile(wb, fname);
+});
+</script>
+
+</body>
+</html>
